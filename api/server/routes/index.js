@@ -32,8 +32,10 @@ const auth = require('./auth');
 const keys = require('./keys');
 const user = require('./user');
 const mcp = require('./mcp');
+const contacts = require('./contacts');
 
 module.exports = {
+  contacts,
   mcp,
   auth,
   adminAuth,

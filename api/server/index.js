@@ -26,6 +26,7 @@ const {
   updateInterfacePermissions,
 } = require('@librechat/api');
 const { connectDb, indexSync } = require('~/db');
+const meiliContacts = require('~/server/utils/meiliContacts');
 const {
   updateAccessPermissions,
   sweepOrphanedPreviews,
@@ -70,6 +71,10 @@ const startServer = async () => {
   logger.info('Connected to MongoDB');
   indexSync().catch((err) => {
     logger.error('[indexSync] Background sync failed:', err);
+  });
+
+  meiliContacts.ensureContactsIndex().then(() => {
+    meiliContacts.syncAllContacts();
   });
 
   app.disable('x-powered-by');
@@ -220,6 +225,7 @@ const startServer = async () => {
 
   app.use('/api/tags', routes.tags);
   app.use('/api/mcp', routes.mcp);
+  app.use('/api/contacts', routes.contacts);
 
   app.use('/metrics', metricsRouter);
 
