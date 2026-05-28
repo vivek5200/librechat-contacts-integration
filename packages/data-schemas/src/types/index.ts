@@ -21,6 +21,8 @@ export * from './share';
 export * from './pluginAuth';
 /* Memories */
 export * from './memory';
+/* Contacts */
+export * from './contact';
 /* Prompts */
 export * from './prompts';
 /* Skills */
