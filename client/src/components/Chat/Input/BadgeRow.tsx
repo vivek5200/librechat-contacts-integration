@@ -22,6 +22,7 @@ import Artifacts from './Artifacts';
 import MCPSelect from './MCPSelect';
 import WebSearch from './WebSearch';
 import Skills from './Skills';
+import WorkspaceContacts from './WorkspaceContacts';
 import store from '~/store';
 
 interface BadgeRowProps {
@@ -375,6 +376,7 @@ function BadgeRow({
             <CodeInterpreter />
             <FileSearch />
             <Skills />
+            <WorkspaceContacts />
             <Artifacts />
             <MCPSelect />
           </>

@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import * as Ariakit from '@ariakit/react';
 import { TooltipAnchor, DropdownPopup, PinIcon, VectorIcon } from '@librechat/client';
-import { Globe, ScrollText, Settings, Settings2, TerminalSquareIcon } from 'lucide-react';
+import { Globe, ScrollText, Settings, Settings2, TerminalSquareIcon, Users } from 'lucide-react';
 import type { MenuItemProps } from '~/common';
 import {
   AuthType,
@@ -63,6 +63,7 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
     fileSearch,
     mcpServerManager,
     codeInterpreter,
+    workspaceContacts,
     searchApiKeyForm,
   } = context ?? {};
 
@@ -77,6 +78,7 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
   const { isPinned: isFileSearchPinned, setIsPinned: setIsFileSearchPinned } = fileSearch ?? {};
   const { isPinned: isArtifactsPinned, setIsPinned: setIsArtifactsPinned } = artifacts ?? {};
   const { isPinned: isSkillsPinned, setIsPinned: setIsSkillsPinned } = skills ?? {};
+  const { isPinned: isWorkspaceContactsPinned, setIsPinned: setIsWorkspaceContactsPinned } = workspaceContacts ?? {};
 
   const showWebSearchSettings = useMemo(() => {
     const authTypes = webSearchAuthData?.authTypes ?? [];
@@ -130,6 +132,11 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
     const newValue = !skills?.toggleState;
     skills?.debouncedChange({ value: newValue });
   }, [skills]);
+
+  const handleWorkspaceContactsToggle = useCallback(() => {
+    const newValue = !workspaceContacts?.toggleState;
+    workspaceContacts?.debouncedChange({ value: newValue });
+  }, [workspaceContacts]);
 
   const mcpPlaceholder = startupConfig?.interface?.mcpServers?.placeholder;
 
@@ -252,6 +259,37 @@ const ToolsDropdown = ({ disabled }: ToolsDropdownProps) => {
       ),
     });
   }
+
+  // Workspace Contacts Toggle
+  dropdownItems.push({
+    onClick: handleWorkspaceContactsToggle,
+    hideOnClick: false,
+    render: (props) => (
+      <div {...props} title="When enabled, the assistant can search and answer questions about your uploaded contacts. Only applies to this conversation.">
+        <div className="flex items-center gap-2">
+          <Users className="icon-md" aria-hidden="true" />
+          <span>Workspace Contacts</span>
+        </div>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setIsWorkspaceContactsPinned?.(!isWorkspaceContactsPinned);
+          }}
+          className={cn(
+            'rounded p-1 transition-all duration-200',
+            'hover:bg-surface-secondary hover:shadow-sm',
+            !isWorkspaceContactsPinned && 'text-text-secondary hover:text-text-primary',
+          )}
+          aria-label={isWorkspaceContactsPinned ? localize('com_ui_unpin') : localize('com_ui_pin')}
+        >
+          <div className="h-4 w-4">
+            <PinIcon unpin={isWorkspaceContactsPinned} />
+          </div>
+        </button>
+      </div>
+    ),
+  });
 
   if (canRunCode && codeEnabled) {
     dropdownItems.push({

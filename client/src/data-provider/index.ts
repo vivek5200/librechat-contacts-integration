@@ -17,3 +17,4 @@ export * from './roles';
 export * from './tags';
 export * from './MCP';
 export * from './SSE';
+export * from './Contacts';

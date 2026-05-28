@@ -20,6 +20,7 @@ interface BadgeRowContextType {
   webSearch: ReturnType<typeof useToolToggle>;
   artifacts: ReturnType<typeof useToolToggle>;
   fileSearch: ReturnType<typeof useToolToggle>;
+  workspaceContacts: ReturnType<typeof useToolToggle>;
   codeInterpreter: ReturnType<typeof useToolToggle>;
   searchApiKeyForm: ReturnType<typeof useSearchApiKeyForm>;
   mcpServerManager: ReturnType<typeof useMCPServerManager>;
@@ -100,12 +101,14 @@ export default function BadgeRowProvider({
       const fileSearchToggleKey = `${LocalStorageKeys.LAST_FILE_SEARCH_TOGGLE_}${storageSuffix}`;
       const artifactsToggleKey = `${LocalStorageKeys.LAST_ARTIFACTS_TOGGLE_}${storageSuffix}`;
       const skillsToggleKey = `${LocalStorageKeys.LAST_SKILLS_TOGGLE_}${storageSuffix}`;
+      const workspaceContactsToggleKey = `${LocalStorageKeys.LAST_WORKSPACE_CONTACTS_TOGGLE_}${storageSuffix}`;
 
       const codeToggleValue = getTimestampedValue(codeToggleKey);
       const webSearchToggleValue = getTimestampedValue(webSearchToggleKey);
       const fileSearchToggleValue = getTimestampedValue(fileSearchToggleKey);
       const artifactsToggleValue = getTimestampedValue(artifactsToggleKey);
       const skillsToggleValue = getTimestampedValue(skillsToggleKey);
+      const workspaceContactsToggleValue = getTimestampedValue(workspaceContactsToggleKey);
 
       const initialValues: Record<string, boolean | string> = {};
 
@@ -146,6 +149,14 @@ export default function BadgeRowProvider({
           initialValues[AgentCapabilities.skills] = JSON.parse(skillsToggleValue);
         } catch (e) {
           console.error('Failed to parse skills toggle value:', e);
+        }
+      }
+
+      if (workspaceContactsToggleValue !== null) {
+        try {
+          initialValues['workspace_contacts'] = JSON.parse(workspaceContactsToggleValue);
+        } catch (e) {
+          console.error('Failed to parse workspace contacts toggle value:', e);
         }
       }
 
@@ -250,6 +261,15 @@ export default function BadgeRowProvider({
     isAuthenticated: true,
   });
 
+  /** Workspace Contacts hook */
+  const workspaceContacts = useToolToggle({
+    conversationId,
+    storageContextKey,
+    toolKey: 'workspace_contacts',
+    localStorageKey: LocalStorageKeys.LAST_WORKSPACE_CONTACTS_TOGGLE_,
+    isAuthenticated: true,
+  });
+
   const mcpServerManager = useMCPServerManager({ conversationId, storageContextKey });
 
   const value: BadgeRowContextType = {
@@ -257,6 +277,7 @@ export default function BadgeRowProvider({
     webSearch,
     artifacts,
     fileSearch,
+    workspaceContacts,
     agentsConfig,
     conversationId,
     storageContextKey,
