@@ -80,6 +80,10 @@ export enum QueryKeys {
   skillStates = 'skillStates',
   /* General user favorites */
   favorites = 'favorites',
+  /* Contacts */
+  contacts = 'contacts',
+  contact = 'contact',
+  contactsSearch = 'contactsSearch',
 }
 
 // Dynamic query keys that require parameters
@@ -118,4 +122,11 @@ export enum MutationKeys {
   updateSkillNode = 'updateSkillNode',
   deleteSkillNode = 'deleteSkillNode',
   updateSkillNodeContent = 'updateSkillNodeContent',
+  /* Contacts */
+  createContact = 'createContact',
+  updateContact = 'updateContact',
+  deleteContact = 'deleteContact',
+  bulkDeleteContacts = 'bulkDeleteContacts',
+  deleteAllContacts = 'deleteAllContacts',
+  importContacts = 'importContacts',
 }

@@ -491,3 +491,14 @@ export const getAllEffectivePermissions = (resourceType: ResourceType) =>
 // SharePoint Graph API Token
 export const graphToken = (scopes: string) =>
   `${BASE_URL}/api/auth/graph-token?scopes=${encodeURIComponent(scopes)}`;
+
+/* Contacts */
+export const contactsRoot = `${BASE_URL}/api/contacts`;
+export const contacts = (params?: Record<string, unknown>) => {
+  return params ? `${contactsRoot}${buildQuery(params)}` : contactsRoot;
+};
+export const contact = (id: string) => `${contactsRoot}/${encodeURIComponent(id)}`;
+export const contactsSearch = (q: string) => `${contactsRoot}/search?q=${encodeURIComponent(q)}`;
+export const contactsImport = () => `${contactsRoot}/import`;
+export const contactsBulkDelete = () => `${contactsRoot}`;
+export const contactsDeleteAll = () => `${contactsRoot}/all`;

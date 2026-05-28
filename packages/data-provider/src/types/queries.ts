@@ -227,3 +227,36 @@ export type GraphTokenResponse = {
   expires_in: number;
   scope: string;
 };
+
+/* Contacts */
+export type TContact = {
+  _id: string;
+  userId: string;
+  name: string;
+  company?: string;
+  role?: string;
+  email?: string;
+  notes?: string;
+  attributes?: Record<string, string>;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type ContactListParams = {
+  cursor?: string;
+  limit?: number;
+};
+
+export type ContactListResponse = {
+  contacts: TContact[];
+  nextCursor: string | null;
+  hasNextPage: boolean;
+  totalCount: number;
+};
+
+export type ContactImportResponse = {
+  success: boolean;
+  count?: number;
+  message?: string;
+  errors?: string[];
+};

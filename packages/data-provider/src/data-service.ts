@@ -1281,3 +1281,40 @@ export interface ActiveJobsResponse {
 export const getActiveJobs = (): Promise<ActiveJobsResponse> => {
   return request.get(endpoints.activeJobs());
 };
+
+/* Contacts */
+export const getContacts = (params?: q.ContactListParams): Promise<q.ContactListResponse> => {
+  return request.get(endpoints.contacts(params as Record<string, unknown> | undefined));
+};
+
+export const getContactById = (id: string): Promise<q.TContact> => {
+  return request.get(endpoints.contact(id));
+};
+
+export const searchContacts = (q: string): Promise<q.TContact[]> => {
+  return request.get(endpoints.contactsSearch(q));
+};
+
+export const createContact = (data: Partial<q.TContact>): Promise<q.TContact> => {
+  return request.post(endpoints.contacts(), data);
+};
+
+export const updateContact = ({ id, data }: { id: string; data: Partial<q.TContact> }): Promise<q.TContact> => {
+  return request.patch(endpoints.contact(id), data);
+};
+
+export const deleteContact = (id: string): Promise<{ ok: boolean }> => {
+  return request.delete(endpoints.contact(id));
+};
+
+export const importContacts = (data: FormData): Promise<q.ContactImportResponse> => {
+  return request.postMultiPart(endpoints.contactsImport(), data);
+};
+
+export const bulkDeleteContacts = (contactIds: string[]): Promise<{ success: boolean; count: number }> => {
+  return request.deleteWithOptions(endpoints.contactsBulkDelete(), { data: { contactIds } });
+};
+
+export const deleteAllContacts = (): Promise<{ success: boolean; count: number }> => {
+  return request.delete(endpoints.contactsDeleteAll());
+};
