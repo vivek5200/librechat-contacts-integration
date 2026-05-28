@@ -166,5 +166,12 @@
         "optional": true
       }
     ]
+  },
+  {
+    "name": "Workspace Contacts",
+    "pluginKey": "workspace_contacts",
+    "description": "Search the workspace CRM for contacts to find their details like name, company, role, email, notes, and custom attributes.",
+    "icon": "assets/user.svg",
+    "authConfig": []
   }
 ]
