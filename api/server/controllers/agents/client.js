@@ -65,6 +65,8 @@ const { getMCPServerTools } = require('~/server/services/Config');
 const BaseClient = require('~/app/clients/BaseClient');
 const { getMCPManager } = require('~/config');
 const db = require('~/models');
+const meiliContacts = require('~/server/utils/meiliContacts');
+const { reformulateQuery } = require('~/server/services/queryReformulator');
 
 const loadAgent = (params) => loadAgentFn(params, { getAgent: db.getAgent, getMCPServerTools });
 
@@ -401,6 +403,25 @@ class AgentClient extends BaseClient {
       }
     }
 
+    /** Contact context from MeiliSearch */
+    // Check if the user has explicitly enabled Workspace Contacts for this chat via the UI toggle
+    const isWorkspaceContactsEnabled = this.options.req.body?.ephemeralAgent?.workspace_contacts === true;
+
+    // Also bypass auto-injection if the agent explicitly equips the WorkspaceContacts LangChain tool
+    // to prevent conflicting duplicate data.
+    const hasContactsTool = Array.isArray(this.options.agent?.tools) && 
+                            this.options.agent.tools.includes('workspace_contacts');
+
+    if (isWorkspaceContactsEnabled && !hasContactsTool) {
+      const userMessageContent = typeof latestMessage?.text === 'string' ? latestMessage.text : '';
+      const contactContext = await this.useContacts(userMessageContent);
+      if (contactContext) {
+        sharedRunContextParts.push(contactContext);
+      }
+    } else if (!isWorkspaceContactsEnabled) {
+      logger.debug('[useContacts] Skipped due to Workspace Contacts toggle being OFF');
+    }
+
     /** Memory context (user preferences/memories) */
     const withoutKeys = await this.useMemory();
     const memoryContext = withoutKeys
@@ -504,6 +525,178 @@ class AgentClient extends BaseClient {
         logger.error('[AgentClient] Error processing memory:', error);
       }
       return;
+    }
+  }
+
+  /**
+   * Extracts meaningful search terms from a natural language message by
+   * removing common English stop words. This ensures MeiliSearch receives
+   * clean queries like "Kamya Barman" instead of "Give details about the Kamya Barman?".
+   * @param {string} message
+   * @returns {string}
+   */
+  extractSearchTerms(message) {
+    const stopWords = new Set([
+      'i', 'me', 'my', 'myself', 'we', 'our', 'ours', 'ourselves', 'you', 'your', 'yours',
+      'yourself', 'yourselves', 'he', 'him', 'his', 'himself', 'she', 'her', 'hers', 'herself',
+      'it', 'its', 'itself', 'they', 'them', 'their', 'theirs', 'themselves', 'what', 'which',
+      'who', 'whom', 'this', 'that', 'these', 'those', 'am', 'is', 'are', 'was', 'were', 'be',
+      'been', 'being', 'have', 'has', 'had', 'having', 'do', 'does', 'did', 'doing', 'a', 'an',
+      'the', 'and', 'but', 'if', 'or', 'because', 'as', 'until', 'while', 'of', 'at', 'by',
+      'for', 'with', 'about', 'against', 'between', 'through', 'during', 'before', 'after',
+      'above', 'below', 'to', 'from', 'up', 'down', 'in', 'out', 'on', 'off', 'over', 'under',
+      'again', 'further', 'then', 'once', 'here', 'there', 'when', 'where', 'why', 'how', 'all',
+      'both', 'each', 'few', 'more', 'most', 'other', 'some', 'such', 'no', 'nor', 'not', 'only',
+      'own', 'same', 'so', 'than', 'too', 'very', 's', 't', 'can', 'will', 'just', 'don', 'should',
+      'many', 'much', 'any', 'whose', 'guys', 'folks',
+      'now', 'd', 'll', 'm', 'o', 're', 've', 'y', 'ain', 'aren', 'couldn', 'didn', 'doesn',
+      'hadn', 'hasn', 'haven', 'isn', 'ma', 'mightn', 'mustn', 'needn', 'shan', 'shouldn',
+      'wasn', 'weren', 'won', 'wouldn',
+      // Common query verbs
+      'give', 'tell', 'show', 'find', 'get', 'search', 'look', 'fetch', 'retrieve', 'list',
+      'details', 'detail', 'information', 'info', 'data', 'contact', 'contacts', 'person',
+      'know', 'please', 'could', 'would', 'need', 'want',
+      
+      // Conversational context verbs and nouns
+      'live', 'lives', 'living', 'resides', 'residing', 'stay', 'stays', 'staying',
+      'work', 'works', 'working', 'based', 'located', 'from',
+      'anyone', 'anybody', 'someone', 'somebody', 'everyone', 'everybody', 'people',
+      'belong', 'belongs', 'belonging'
+    ]);
+
+    // Remove punctuation and split into words
+    const words = message.replace(/[?!.,;:'"()\[\]{}]/g, '').split(/\s+/);
+    const meaningful = words.filter(w => w.length > 0 && !stopWords.has(w.toLowerCase()));
+
+    // If stripping removed everything, fall back to original
+    return meaningful.length > 0 ? meaningful.join(' ') : message;
+  }
+
+  /**
+   * Retrieves relevant contacts for the current user's message.
+   * Always queries MeiliSearch (which is fast, ~1-5ms per query) but uses
+   * the _rankingScore to filter out low-relevance noise. This way,
+   * unpredictable CRM fields (pincode, loan status, lead_id, etc.)
+   * are searchable without a fragile heuristic gate.
+   *
+   * Production safeguards:
+   * - Per-user rate limiting (max 30 searches/minute) to prevent abuse
+   * - Structured logging of queries + scores for threshold tuning
+   * - Explicit "no contacts found" message to prevent LLM hallucination
+   * - Ranking score filter (MIN_SCORE) to drop irrelevant noise
+   *
+   * @returns {Promise<string | undefined>}
+   */
+  async useContacts(userMessage) {
+    if (!userMessage || typeof userMessage !== 'string' || userMessage.trim() === '') {
+      return;
+    }
+
+    // ── Query length limit ──
+    // If the user's message is massive (e.g. asking the AI to write an essay),
+    // skip searching MeiliSearch entirely. This saves unnecessary processing
+    // overhead and prevents wasting rate limit tokens on non-search queries.
+    if (userMessage.length > 500) {
+      logger.debug('[useContacts] Message exceeds length limit for contact search, skipping');
+      return;
+    }
+
+    try {
+      const user = this.options.req.user;
+      const hasAccess = await checkAccess({
+        user,
+        permissionType: PermissionTypes.CONTACTS,
+        permissions: [Permissions.USE],
+        getRoleByName: db.getRoleByName,
+      });
+
+      if (!hasAccess) {
+        logger.debug(
+          `[useContacts] User ${user.id} does not have USE permission for contacts`,
+        );
+        return;
+      }
+
+      const userId = user.id;
+
+      // ── Rate limiting: max 30 contact searches per user per minute ──
+      if (!AgentClient._contactRateLimits) {
+        AgentClient._contactRateLimits = new Map();
+      }
+      const now = Date.now();
+      const userRateKey = userId.toString();
+      const rateEntry = AgentClient._contactRateLimits.get(userRateKey) || { count: 0, windowStart: now };
+
+      if (now - rateEntry.windowStart > 60000) {
+        // Reset window
+        rateEntry.count = 0;
+        rateEntry.windowStart = now;
+      }
+
+      if (rateEntry.count >= 30) {
+        logger.warn(`[useContacts] Rate limit exceeded for user ${userId} (${rateEntry.count}/30 per min)`);
+        return;
+      }
+
+      rateEntry.count++;
+      AgentClient._contactRateLimits.set(userRateKey, rateEntry);
+
+      // Primary: Use LLM reformulation for intelligent keyword extraction
+      // Fallback: Use stop-word stripping if LLM times out or fails
+      let cleanQuery = await reformulateQuery(userMessage, 5000);
+      if (!cleanQuery) {
+        logger.info('[useContacts] LLM reformulation failed, falling back to stop-word extraction');
+        cleanQuery = this.extractSearchTerms(userMessage);
+      }
+      let { hits, totalHits } = await meiliContacts.searchContacts(userId, cleanQuery, 5);
+
+      // ── Structured logging for threshold tuning ──
+      const topScores = (hits || []).slice(0, 5).map(h => ({
+        name: h.name,
+        score: h._rankingScore || 0,
+      }));
+      logger.info('[useContacts]', {
+        userId,
+        originalQuery: userMessage.substring(0, 100),
+        cleanedQuery: cleanQuery,
+        totalHits: hits ? hits.length : 0,
+        topScores,
+      });
+
+      if (!hits || hits.length === 0) {
+        // Explicit empty context to prevent LLM hallucination
+        return '# Contact Search Results:\nNo matching contacts found in the CRM database. If the user asked about a specific person or record, let them know no match was found and suggest they rephrase or check the spelling.';
+      }
+
+      // Filter by ranking score
+      const MIN_SCORE = 0.4;
+      const relevantHits = hits.filter(h => (h._rankingScore || 0) >= MIN_SCORE);
+
+      logger.info(`[useContacts] After score filter (>=${MIN_SCORE}): ${relevantHits.length}/${hits.length} kept`);
+
+      if (relevantHits.length === 0) {
+        // Scores too low — explicitly tell LLM no relevant contacts found
+        return '# Contact Search Results:\nNo matching contacts found in the CRM database. If the user asked about a specific person or record, let them know no match was found and suggest they rephrase or check the spelling.';
+      }
+
+      let contactLines = [`# Relevant Contacts (Showing top ${relevantHits.length} out of ${totalHits} total matching contacts):`];
+      relevantHits.forEach((c, i) => {
+        let line = `${i + 1}. ${c.name}`;
+        if (c.company) line += ` at ${c.company}`;
+        if (c.role) line += ` (${c.role})`;
+        if (c.email) line += ` - ${c.email}`;
+
+        contactLines.push(line);
+        if (c.notes) contactLines.push(`   Notes: ${c.notes}`);
+        if (c.attributesText) contactLines.push(`   Attributes: ${c.attributesText}`);
+      });
+
+      const result = contactLines.join('\n');
+      logger.info(`[useContacts] Injecting ${relevantHits.length} contacts into prompt`);
+      return result;
+    } catch (error) {
+      logger.error('[AgentClient] Error loading contacts for chat', error);
+      return undefined;
     }
   }
 
